@@ -1,0 +1,178 @@
+import os
+import json
+import hashlib
+from datetime import datetime
+import difflib
+
+class MiniGit:
+    def __init__(self, repo_name="minigit_repo"):
+        self.repo_name = repo_name
+        self.data_file = os.path.join(repo_name, "repo.json")
+
+        if not os.path.exists(repo_name):
+            os.makedirs(repo_name)
+
+        if not os.path.exists(self.data_file):
+            data = {
+                "branches": {"main": []},
+                "current_branch": "main"
+            }
+            self._guardar(data)
+
+    def _cargar(self):
+        with open(self.data_file, "r") as f:
+            return json.load(f)
+
+    def _guardar(self, data):
+        with open(self.data_file, "w") as f:
+            json.dump(data, f, indent=4)
+
+    def _hash(self, content):
+        return hashlib.sha256(content.encode()).hexdigest()
+
+    def commit(self, filename, message):
+        if not os.path.exists(filename):
+            print("El archivo no existe")
+            return
+
+        data = self._cargar()
+        branch = data["current_branch"]
+
+        with open(filename, "r") as f:
+            content = f.read()
+
+        commit = {
+            "timestamp": str(datetime.now()),
+            "message": message,
+            "content": content,
+            "hash": self._hash(content)
+        }
+
+        data["branches"][branch].append(commit)
+        self._guardar(data)
+
+        print(f"[{branch}] Commit guardado: {message}")
+
+    def log(self):
+        data = self._cargar()
+        branch = data["current_branch"]
+
+        print(f"\n HISTORIAL ({branch})")
+        for i, c in enumerate(data["branches"][branch]):
+            print(f"\nCommit #{i}")
+            print(f"Mensaje: {c['message']}")
+            print(f"Fecha: {c['timestamp']}")
+            print(f"Hash: {c['hash']}")
+
+    def branch(self, name):
+        data = self._cargar()
+        current = data["current_branch"]
+
+        if name in data["branches"]:
+            print("La rama ya existe")
+            return
+
+        data["branches"][name] = data["branches"][current].copy()
+        self._guardar(data)
+
+        print(f"Rama '{name}' creada")
+
+    def checkout(self, name):
+        data = self._cargar()
+
+        if name not in data["branches"]:
+            print("La rama no existe")
+            return
+
+        data["current_branch"] = name
+        self._guardar(data)
+
+        print(f"Cambiado a rama '{name}'")
+
+    def restore(self, filename, version):
+        data = self._cargar()
+        branch = data["current_branch"]
+        commits = data["branches"][branch]
+
+        if version >= len(commits):
+            print("Versión inválida")
+            return
+
+        with open(filename, "w") as f:
+            f.write(commits[version]["content"])
+
+        print(f"Restaurado a commit #{version}")
+
+    def diff(self, v1, v2):
+        data = self._cargar()
+        branch = data["current_branch"]
+        commits = data["branches"][branch]
+
+        if v1 >= len(commits) or v2 >= len(commits):
+            print("Versiones inválidas")
+            return
+
+        text1 = commits[v1]["content"].splitlines()
+        text2 = commits[v2]["content"].splitlines()
+
+        diff = difflib.unified_diff(text1, text2, fromfile="v1", tofile="v2", lineterm="")
+
+        print("\n DIFERENCIAS:")
+        for line in diff:
+            print(line)
+
+
+# MENÚ INTERACTIVO
+
+
+def menu():
+    git = MiniGit()
+
+    while True:
+        print("\n===== MiniGit =====")
+        print("1. Commit")
+        print("2. Log")
+        print("3. Crear rama")
+        print("4. Cambiar rama")
+        print("5. Diff")
+        print("6. Restaurar versión")
+        print("7. Salir")
+
+        opcion = input("Selecciona una opción: ")
+
+        if opcion == "1":
+            file = input("Archivo: ")
+            msg = input("Mensaje: ")
+            git.commit(file, msg)
+
+        elif opcion == "2":
+            git.log()
+
+        elif opcion == "3":
+            name = input("Nombre de la rama: ")
+            git.branch(name)
+
+        elif opcion == "4":
+            name = input("Cambiar a rama: ")
+            git.checkout(name)
+
+        elif opcion == "5":
+            v1 = int(input("Versión 1: "))
+            v2 = int(input("Versión 2: "))
+            git.diff(v1, v2)
+
+        elif opcion == "6":
+            file = input("Archivo: ")
+            v = int(input("Versión a restaurar: "))
+            git.restore(file, v)
+
+        elif opcion == "7":
+            print("Saliendo...")
+            break
+
+        else:
+            print("Opción inválida")
+
+
+if __name__ == "__main__":
+    menu()
